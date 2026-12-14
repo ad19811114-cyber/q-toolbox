@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer"><title>Q REVISIT | 再来店促進</title>
+  <link rel="stylesheet" href="crm/workspace.css">
+</head>
+<body><main>
+  <header><h1>Q REVISIT</h1><p>再来店フォロー</p><nav><a href="crm.html">顧客台帳</a><a href="customer-taste.html">顧客の好み</a><a href="visit-log.html">来店分析</a><a href="index.html">全アプリ</a></nav></header>
+  <p class="notice">検証版 · 架空データ専用</p>
+  <form id="login" class="card"><fieldset id="loginFields"><h2>スタッフログイン</h2>
+    <label>メール<input id="mail" type="email" autocomplete="username" required></label>
+    <label>パスワード<input id="pw" type="password" autocomplete="current-password" required></label><button>ログイン</button>
+  </fieldset></form>
+  <p id="status" role="status"></p>
+  <div id="work" hidden><fieldset id="workFields">
+    <section class="card"><label>所属店舗<select id="store"></select></label>
+      <label>表示する一覧<select id="view"><option value="due">今日のフォロー候補</option><option value="tracking">対応後の記録・保留</option><option value="settings">顧客別の連絡同意</option></select></label>
+      <form id="lookup"><label>顧客名で検索<input id="search" type="search" maxlength="100"></label><button>検索・更新</button></form>
+      <details><summary>候補の基準</summary><p>連絡同意を登録した方が対象です。来店が1日だけなら30日後、2日以上なら平均来店間隔の切り上げ（7〜90日）を目安に表示します。同日の来店は1日と数え、未来の記録は除きます。日付は日本時間です。</p></details>
+    </section>
+    <div id="list"></div>
+    <div class="actions"><button id="prev" class="quiet">前の30件</button><button id="next" class="quiet">次の30件</button></div>
+    <div class="card"><button type="button" id="logout" class="quiet">ログアウト</button></div>
+  </fieldset></div>
+</main><script type="module" src="crm/revisit.js"></script></body></html>
