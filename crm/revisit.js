@@ -25,7 +25,7 @@ function render(row) {
   const card = document.createElement('article'), title = document.createElement('h2');
   title.textContent = row.full_name; card.append(title);
   paragraph(card,states[row.state] || '状況未確認');
-  if (row.last_visit) paragraph(card,'最終来店 '+row.last_visit+' · 来店 '+row.visit_days+'日 · 次回目安 '+row.due_on);
+  if (row.last_visit) { const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); const elapsed=(Date.parse(today)-Date.parse(row.last_visit))/86400000; paragraph(card,'最終来店 '+row.last_visit+' · 経過 '+elapsed+'日 · 来店 '+row.visit_days+'日 · 次回目安 '+row.due_on); if(elapsed>=90)paragraph(card,'長期未訪問（90日以上）'); if(row.visit_days>=2)paragraph(card,'フォロー周期 '+row.cycle_days+'日（平均間隔を7〜90日に調整）'); }
   if (row.state === 'snoozed') paragraph(card,'保留期限 '+row.snooze_until);
   if (row.handled_on) paragraph(card,'対応日 '+row.handled_on+(row.returned_after?' · 対応後の来店記録あり':''));
   const bar = document.createElement('div'); bar.className = 'actions'; card.append(bar);
