@@ -7,7 +7,12 @@ export const storeId = () => el('store').value;
 
 let token = '', generation = 0, expiry, busy = false, clearPrivate;
 
-function reset() {
+const sessionKey = 'q-toolbox.staff.session.v1';
+function forgetSession(){ try { sessionStorage.removeItem(sessionKey); } catch {} }
+function saveSession(auth){ const until=Date.now()+Math.min(Number(auth.expires_in)||0,43200)*1000; if(!auth.access_token||until<=Date.now())throw new Error('認証期限を確認できません。'); try {sessionStorage.setItem(sessionKey,JSON.stringify({token:auth.access_token,until}));}catch{} return until; }
+function readSession(){try{const s=JSON.parse(sessionStorage.getItem(sessionKey)||'null');return s&&typeof s.token==='string'&&Number.isFinite(s.until)&&s.until>Date.now()?s:null;}catch{return null;}}
+function reset(preserve=false) {
+  if(!preserve) forgetSession();
   generation++;
   clearTimeout(expiry);
   token = '';
@@ -54,6 +59,16 @@ export async function run(task) {
 }
 
 export function startStaffApp(clear, load) {
+  async function enter(access,until){
+    token=access;
+    clearTimeout(expiry);
+    expiry=setTimeout(()=>{reset();status('セッションが終了しました。再ログインしてください。');},Math.max(0,until-Date.now()));
+    const stores=await request('/rest/v1/stores?select=id,name&order=name.asc,id.asc');
+    if(!stores.length)throw new Error('このアカウントには所属店舗がありません。');
+    el('store').replaceChildren(...stores.map(s=>new Option(s.name,s.id)));
+    el('work').hidden=false;el('login').hidden=true;clear();await load();
+  }
+  function resume(){const saved=readSession();if(saved)run(async()=>{try{await enter(saved.token,saved.until);}catch(error){reset();throw error;}});else forgetSession();}
   clearPrivate = clear;
   el('login').onsubmit = event => {
     event.preventDefault();
@@ -63,16 +78,8 @@ export function startStaffApp(clear, load) {
       try {
         const auth = await request('/auth/v1/token?grant_type=password', 'POST', {email, password});
         if (!auth.access_token) throw new Error('ログインできませんでした。');
-        token = auth.access_token;
-        expiry = setTimeout(() => { reset(); status('セッションが終了しました。再ログインしてください。'); }, auth.expires_in * 1000);
-        const stores = await request('/rest/v1/stores?select=id,name&order=name.asc,id.asc');
-        if (!stores.length) throw new Error('このアカウントには所属店舗がありません。');
-        el('store').replaceChildren(...stores.map(s => new Option(s.name, s.id)));
+        await enter(auth.access_token,saveSession(auth));
       } catch (error) { reset(); throw error; }
-      el('work').hidden = false;
-      el('login').hidden = true;
-      clear();
-      await load();
     });
   };
   el('store').onchange = () => run(async () => { clear(); await load(); });
@@ -80,5 +87,7 @@ export function startStaffApp(clear, load) {
     try { await request('/auth/v1/logout?scope=local', 'POST'); }
     finally { reset(); status('ログアウトしました。'); }
   });
-  window.addEventListener('pagehide', () => { reset(); status(''); });
+  window.addEventListener('pagehide', () => { reset(true); status(''); });
+  window.addEventListener('pageshow', event => { if(event.persisted)resume(); });
+  resume();
 }
