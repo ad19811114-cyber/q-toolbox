@@ -19,4 +19,12 @@ Unit tests cover success, transient network/HTTP failure, bounded retry, permane
 
 Before production release: re-read the deployed function and compare its active version with the integration target, preserve a private rollback snapshot, verify actual idempotency constraints, check redelivery settings, deploy without changing existing secret values or public/private access, test a newly received approved sample, compare inbox/storage/ledger totals, and inspect logs. Revert on any regression. Do not publicly publish actual store identifiers or the production function's configuration.
 
-Release state: helper and tests are in GitHub; integration mock-tested only. Live receiver unchanged. No claim of independent OCR or 24-hour unattended processing until new real deliveries complete successfully.
+Release state before deployment: helper and tests in GitHub; integration mock-tested. See the release record below for current status.
+
+## Release record — 2026-12-22
+
+- Existing receipt endpoint updated from version 3 to version 4. Exact previous deployment backed up privately; no secret values or production store identifiers are published here.
+- Three-attempt bounded retry helper integrated for image GET, content-addressed upload, and idempotent inbox insertion. Error-stage logging contains no sender identifiers or document content; reply/push sends are not retried.
+- Re-read the deployed source and verified it matches the intended four files. Unsigned empty request returned 401 before and after release. Local mock tests: 19 passed, including duplicate/redelivery, timeout after committed insert, and single-attempt notification. This is not proof of real LINE delivery after release.
+- Existing unique constraints on store/message and store/image hash verified; existing invoice counts, original-object references, private bucket and inbox RLS unchanged. Read-only readiness check also validates missing original references and old unlinked photo objects.
+- Pending: real newly delivered signed event, provider-side webhook redelivery setting, interrupted body recovery, durable receive/OCR worker with retry queue, actual byte-integrity/restore drill. No claim of independent full OCR or 24-hour stable operation. Do not reopen or re-post historical receipts to test this release.
