@@ -3,9 +3,12 @@
 -- Reports aggregate counts only. Does not replay reviews, send messages, expose
 -- photo paths, grant permissions, or alter existing invoice rows/functions.
 -- A duplicate label is a recorded review finding, not proof of a matched record.
+-- Storage check is metadata only, not a byte-integrity or restore test.
+-- Old unlinked originals are investigation candidates; NEVER delete automatically.
 WITH queue AS (
   SELECT i.store_id, i.status, i.received_at, p.message_id IS NOT NULL AS posted,
          r.message_id IS NOT NULL AS has_review, r.reason,
+         exists(select 1 from storage.objects o where o.bucket_id='invoice-private' and o.name=i.storage_path) as original_present,
          exists(select 1 from invoice_transport.net_only_resolved_images n where n.store_id=i.store_id and n.message_id=i.message_id) as net_resolved,
          exists(select 1 from invoice_transport.gross_only_purchases g where g.store_id=i.store_id and g.message_id=i.message_id) as gross_resolved
   FROM public.invoice_image_inbox i
@@ -59,11 +62,18 @@ WITH queue AS (
     count(*) FILTER (WHERE status='review' AND NOT has_review) AS review_reason_missing,
     count(*) FILTER (WHERE (status='processed') IS DISTINCT FROM posted) AS status_mismatch,
     count(*) FILTER (WHERE status='received' AND received_at < now()-interval '24 hours') AS pending_over_24h,
+    count(*) FILTER (WHERE NOT original_present) AS missing_originals,
     max(received_at) AS last_received_at
   FROM queue GROUP BY store_id
 )
 SELECT c.*,
   (select count(*) from invoice_transport.purchase_facts p where p.store_id=c.store_id) as confirmed_documents,
+  (select count(*) from storage.objects o
+    where o.bucket_id='invoice-private' and split_part(o.name,'/',1)=c.store_id::text
+      and o.created_at < now()-interval '24 hours'
+      and not exists(select 1 from public.invoice_image_inbox i where i.store_id=c.store_id and i.storage_path=o.name)) as old_unlinked_originals,
+  (select exists(select 1 from storage.buckets b where b.id='invoice-private' and b.public=false)) as private_bucket_ok,
+  (select relrowsecurity from pg_class where oid='public.invoice_image_inbox'::regclass) as inbox_rls_enabled,
   round(100.0*confirmed/nullif(images,0),1) AS confirmed_image_pct,
   (SELECT count(*) FROM daily_drift d WHERE d.store_id=c.store_id) AS daily_mismatch_groups,
   (SELECT count(*) FROM monthly_drift m WHERE m.store_id=c.store_id) AS monthly_mismatch_groups,
