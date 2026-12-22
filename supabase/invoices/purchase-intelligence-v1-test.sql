@@ -6,7 +6,7 @@ begin
  insert into public.stores(id,name) values(s,'__Q_TEST_RECONCILE__'),(other_s,'__Q_TEST_OTHER_STORE__');
  insert into public.invoice_image_inbox(store_id,message_id,received_at,image_sha256,storage_path,status)
  select s,x,now(),md5(x)||md5(x),'test-only/'||x,'processed'
- from unnest(array['P1','P2','R1','N1','G1','P3','P4','E1']) x;
+ from unnest(array['P1','P2','R1','N1','G1','P3','P4','E1','P5']) x;
  insert into public.invoice_image_inbox(store_id,message_id,received_at,image_sha256,storage_path,status)
  values(other_s,'OX',now(),md5('OX')||md5('OX'),'test-only/OX','processed');
  insert into public.invoice_purchases(store_id,message_id,vendor,delivery_date,document_number,category,net_amount,tax_amount,gross_amount,tax_breakdown,line_items,verified_at)
@@ -40,6 +40,16 @@ begin
  (s,'P4','Synthetic Vendor','2099-01-03','P4','food',900,90,990,'[]','[{"name":"Item","code":"A","unit":"case","rate":10,"quantity":1,"unit_price":900,"amount":900}]',now());
  select count(*) into n from invoice_transport.purchase_price_changes_v1 where store_id=s and product_code='A';
  if n<>0 then raise exception 'ambiguous same-day prices or mismatched unit were compared'; end if;
+ begin
+  insert into public.invoice_purchases(store_id,message_id,vendor,delivery_date,document_number,category,net_amount,tax_amount,gross_amount,tax_breakdown,line_items,verified_at)
+  values(s,'P5','Synthetic Vendor','2099-01-01','P1','food',110,11,121,'[]','[{"name":"Item","code":"A","rate":10,"quantity":1,"unit_price":110,"amount":110}]',now());
+  raise exception 'duplicate document accepted';
+ exception when unique_violation then null;
+ end;
+ insert into public.invoice_purchases(store_id,message_id,vendor,delivery_date,document_number,category,net_amount,tax_amount,gross_amount,tax_breakdown,line_items,verified_at)
+ values(s,'P5','Synthetic Vendor','2099-01-01','P5','food',110,11,121,'[]','[{"name":"Item","code":"A","rate":10,"quantity":1,"unit_price":110,"amount":110}]',now());
+ select count(*) into n from invoice_transport.purchase_price_observations_v1 where store_id=s and message_id='P5';
+ if n<>0 then raise exception 'missing unit was accepted'; end if;
  insert into invoice_transport.document_exceptions(store_id,message_id,kind,vendor,event_day,document_number,lines,state)
  values(s,'E1','shortage','Synthetic Vendor','2099-01-02','E1','[]','notice_ready');
  r:=invoice_transport.reconcile_supplier_statement_v1(s,'Synthetic Vendor','2099-01-01','2099-01-31','net',1230);
@@ -52,4 +62,4 @@ begin
  end;
 end $test$;
 rollback;
-select 'PASS: credit, difference, period, tax basis, empty, price, same-day ambiguity, unit, pending, invalid params and store isolation' result;
+select 'PASS: credit, difference, period, tax basis, empty, price, same-day ambiguity, unit, pending, duplicate, missing unit, invalid params and store isolation' result;
