@@ -14,7 +14,7 @@ async function signIn(email,password){
  const rs=await api('/rest/v1/stores?select=id,name&order=name',{headers:{Authorization:'Bearer '+auth.token}});
  if(!rs.ok)throw Error('店舗のアクセス権を確認できません');
  const rows=await rs.json();if(!Array.isArray(rows)||!rows.length)throw Error('利用許可された店舗がありません');
- return {auth,rows};
+ const eligible=[];for(const row of rows){const e=await fetch(UPLOAD_URL+'?store='+encodeURIComponent(row.id),{headers:{apikey:PUBLISHABLE_KEY,Authorization:'Bearer '+auth.token},signal:AbortSignal.timeout(15000),cache:'no-store'});if(e.ok){const state=await e.json();if(state.eligible===true&&state.store_id===row.id)eligible.push(row)}}if(!eligible.length)throw Error('このアカウントは現在の伝票試験店舗に許可されていません');return {auth,rows:eligible};
 }
 function network(){const online=navigator.onLine;$('network').textContent=online?'オンライン':'オフライン';$('network').classList.toggle('off',!online);if(key)render().catch(()=>{});}
 function identityMatches(){return session&&meta&&!meta.demo&&session.userId===meta.userId&&stores.some(s=>s.id===meta.storeId)}

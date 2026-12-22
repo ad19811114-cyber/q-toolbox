@@ -19,7 +19,7 @@ function harness({allow=true,auth=true,storageFail=false,insertFail=false}={}){
  return objects.has(path)?new Response(objects.get(path)):new Response('',{status:404});}
  throw Error('unexpected '+url)
  };
- return {handler:makeHandler({base:'https://fake.test',anon:'ANON',service:'ADMIN',allowedOrigin:origin,fetcher}),objects,rows,writes:()=>writes,allowInsert:()=>{insertFail=false}};
+ return {handler:makeHandler({base:'https://fake.test',anon:'ANON',service:'ADMIN',allowedOrigin:origin,allowedStore:store,fetcher}),objects,rows,writes:()=>writes,allowInsert:()=>{insertFail=false}};
 }
 const request=(o={})=>new Request('https://fake.test/upload?store='+(o.store||store),{method:'POST',headers:{Origin:o.origin||origin,Authorization:o.auth??'Bearer USER','Content-Type':o.mime||'image/png','X-Image-Sha256':o.hash||hash},body:o.body||image});
 test('unauthenticated and cross-store writes blocked',async()=>{let h=harness();assert.equal((await h.handler(request({auth:''}))).status,401);assert.equal((await h.handler(request({store:other}))).status,403);assert.equal(h.objects.size,0);assert.equal(h.rows.size,0)});
@@ -31,3 +31,5 @@ test('existing LINE inbox image deduplicated',async()=>{const h=harness();h.obje
 test('storage failure does not create inbox or accept',async()=>{const h=harness({storageFail:true});assert.equal((await h.handler(request())).status,503);assert.equal(h.rows.size,0)});
 test('orphaned upload safely retried after failed insert',async()=>{const h=harness({insertFail:true});assert.equal((await h.handler(request())).status,503);assert.equal(h.objects.size,1);assert.equal(h.rows.size,0);h.allowInsert();assert.equal((await h.handler(request())).status,200);assert.equal(h.rows.size,1)});
 test('oversize blocked',async()=>{const h=harness();assert.equal((await h.handler(request({body:new Uint8Array(10*1024*1024+1)}))).status,413);assert.equal(h.rows.size,0)});
+
+test('authenticated eligible-store lookup is read-only',async()=>{const h=harness();const r=await h.handler(new Request('https://fake.test/upload?store='+store,{headers:{Authorization:'Bearer USER',Origin:origin}}));assert.equal(r.status,200);assert.equal((await r.json()).eligible,true);assert.equal(h.rows.size,0);assert.equal(h.objects.size,0)});
