@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {csv,validate,demo} from '../invoice-manager/report-data.js';
+test('CSV BOM, separate unknown basis, and explicit queue',()=>{const x=csv(demo());assert.ok(x.startsWith('\uFEFF'));assert.ok(x.includes('"一部／不明"'));assert.ok(x.includes('"全期間の状況"'));assert.ok(x.includes('"月次"'));assert.ok(x.includes('"日次"'))});
+test('exact large numeric string preserved',()=>{const d=demo();d.payload.summary.net_known='9007199254740993123';assert.ok(csv(d).includes('"9007199254740993123"'))});
+test('formula injection, invalid count, cross-month and duplicate rejected',()=>{for(const change of [d=>d.payload.summary.net_known='=1+1',d=>d.payload.queue.received='+1',d=>d.payload.days[0].day='2099-02-01',d=>d.payload.days.push(d.payload.days[0])]){const d=demo();change(d);assert.throws(()=>validate(d))}});
+test('empty period not zero, missing amount not zero',()=>{const d=demo();d.payload.summary=null;d.payload.days=[];assert.ok(csv(d).includes('記録なし（0円を意味しない）'));});
