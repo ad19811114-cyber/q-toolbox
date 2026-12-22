@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { keyFor,unlock,decryptPhoto,bytesHash,validImage } from '../invoice-offline/vault.js';
+const enc=new TextEncoder(),pass='fictional-strong-password';
+const meta={storeId:'store-fiction',userId:'user-fiction',salt:Array.from(crypto.getRandomValues(new Uint8Array(16)))};
+const key=await keyFor(pass,meta.salt);
+const image=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X8WQAAAAASUVORK5CYII=','base64'));
+const hash=await bytesHash(image);
+const seal=async (id,b)=>{const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('Q-VAULT-1|'+meta.storeId+'|'+meta.userId+'|'+id)},key,b);return {iv:Array.from(iv),cipher}};
+meta.check=await seal('verifier',enc.encode('Q-VAULT-CHECK'));const row={hash,size:image.byteLength,mime:'image/png',...await seal(hash,image)};
+test('correct passphrase decrypts original, no plaintext persisted',async()=>{const k=await unlock(pass,meta);const result=await decryptPhoto(row,meta,k);assert.equal(await bytesHash(await result.arrayBuffer()),hash);assert.notDeepEqual(new Uint8Array(row.cipher).slice(0,8),image.slice(0,8));assert.equal(validImage(image,'image/png'),true)});
+test('wrong password rejected',async()=>assert.rejects(unlock('wrong-password',meta)));
+test('cross-store binding and tampering rejected',async()=>{await assert.rejects(decryptPhoto(row,{...meta,storeId:'other'},key));const corrupted=row.cipher.slice(0);new Uint8Array(corrupted)[0]^=1;await assert.rejects(decryptPhoto({...row,cipher:corrupted},meta,key))});
