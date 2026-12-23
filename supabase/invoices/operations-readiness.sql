@@ -10,7 +10,8 @@ WITH queue AS (
          r.message_id IS NOT NULL AS has_review, r.reason,
          exists(select 1 from storage.objects o where o.bucket_id='invoice-private' and o.name=i.storage_path) as original_present,
          exists(select 1 from invoice_transport.net_only_resolved_images n where n.store_id=i.store_id and n.message_id=i.message_id) as net_resolved,
-         exists(select 1 from invoice_transport.gross_only_purchases g where g.store_id=i.store_id and g.message_id=i.message_id) as gross_resolved
+         exists(select 1 from invoice_transport.gross_only_purchases g where g.store_id=i.store_id and g.message_id=i.message_id) as gross_resolved,
+         exists(select 1 from invoice_transport.supplier_statements_v1 st where st.store_id=i.store_id and st.message_id=i.message_id) as statement_recorded
   FROM public.invoice_image_inbox i
   LEFT JOIN public.invoice_purchases p USING (store_id,message_id)
   LEFT JOIN invoice_transport.review r USING (store_id,message_id)
@@ -58,7 +59,8 @@ WITH queue AS (
     count(*) FILTER (WHERE status='review' AND net_resolved) AS net_only_confirmed_images,
     count(*) FILTER (WHERE status='review' AND gross_resolved) AS gross_only_confirmed_images,
     count(*) FILTER (WHERE status='review' AND NOT net_resolved AND NOT gross_resolved AND reason='duplicate') AS duplicate_marked,
-    count(*) FILTER (WHERE status='review' AND NOT net_resolved AND NOT gross_resolved AND reason IS DISTINCT FROM 'duplicate') AS needs_evidence,
+    count(*) FILTER (WHERE status='review' AND NOT net_resolved AND NOT gross_resolved AND reason IS DISTINCT FROM 'duplicate' AND NOT statement_recorded) AS needs_evidence,
+    count(*) FILTER (WHERE status='review' AND statement_recorded) AS statement_recorded_images,
     count(*) FILTER (WHERE status='review' AND NOT has_review) AS review_reason_missing,
     count(*) FILTER (WHERE (status='processed') IS DISTINCT FROM posted) AS status_mismatch,
     count(*) FILTER (WHERE status='received' AND received_at < now()-interval '24 hours') AS pending_over_24h,
